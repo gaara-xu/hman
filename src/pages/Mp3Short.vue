@@ -11,9 +11,10 @@
 </template>
 
 <script>
-import axios from 'axios';
+import api from '../api';
 export default {
   name: 'Mp3Short',
+  /** 初始化音频列表。 */
   data() {
     return {
       mp3s: [],
@@ -21,23 +22,22 @@ export default {
       audioUrl: ''
     }
   },
+  /** 进入页面后载入音频列表。 */
   created() {
     this.fetchMp3s();
   },
   methods: {
+    /** 通过统一接口读取音频名称。 */
     async fetchMp3s() {
       try {
-        const res = await axios.get('http://192.168.3.110:8080/vuehman/getMp3List');
-        this.mp3s = res.data || [];
+        this.mp3s = await api.audioList(true);
       } catch (e) {
         this.mp3s = [];
       }
     },
+    /** 播放短篇音频。 */
     playMp3(name) {
-      // 短篇播放地址 /mp3p/xxx.mp3
-      let file = name;
-      if (file.endsWith('.mp3')) file = file.replace(/\.mp3$/, '');
-      this.audioUrl = `http://192.168.3.110:8888/mp3p/${file}.mp3`;
+      this.audioUrl = api.audioUrl(name, true);
     }
   }
 }

@@ -11,36 +11,30 @@
   </div>
 </template>
 
-<script>
-import axios from 'axios';
-export default {
-  name: 'Mp3LongDetail',
-  data() {
-    return {
-      name: '',
-      episodes: [],
-      audioUrl: ''
-    }
-  },
-  created() {
-    this.name = this.$route.params.name;
-    this.fetchDetail();
-  },
-  methods: {
-    async fetchDetail() {
-      try {
-        const res = await axios.get(`http://192.168.3.110:8080/vuehman/getMp3Info/${encodeURIComponent(this.name)}`);
-        this.episodes = res.data || [];
-      } catch (e) {
-        this.episodes = [];
-      }
-    },
-    playMp3(ep) {
-      let file = ep;
-      if (file.endsWith('.mp3')) file = file.replace(/\.mp3$/, '');
-      this.audioUrl = `http://192.168.3.110:8888/mp3/${file}.mp3`;
-    }
+<script setup>
+/* global defineProps */
+import { ref, watch } from 'vue';
+import api from '../api';
+
+const props = defineProps({ name: String, short: Boolean });
+const episodes = ref([]);
+const audioUrl = ref('');
+
+/** 两类音频共用详情，切换合集时重置播放状态。 */
+watch(() => [props.name, props.short], async ([name, short]) => {
+  audioUrl.value = '';
+  episodes.value = [];
+  try {
+    const rows = await api.audioEpisodes(name);
+    if (name === props.name && short === props.short) episodes.value = rows;
+  } catch {
+    // 与原音频页一致，请求失败时保留空列表。
   }
+}, { immediate: true });
+
+/** 按路由指定的音频类别生成播放地址。 */
+function playMp3(ep) {
+  audioUrl.value = api.audioUrl(ep, props.short);
 }
 </script>
 

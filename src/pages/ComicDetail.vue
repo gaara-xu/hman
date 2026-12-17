@@ -18,7 +18,7 @@
         </div>
         <div class="detail-desc">{{ detail.hmanremake }}</div>
         <div class="detail-btns">
-          <van-button type="primary" icon="book-o" size="small">开始阅读</van-button>
+          <van-button type="primary" icon="book-o" size="small" :disabled="!resumeChapter" @click="goRead(resumeChapter)">开始阅读</van-button>
           <van-button
             v-if="!detail.bookmark"
             type="default"
@@ -62,10 +62,12 @@
 </template>
 
 <script>
-import axios from 'axios';
+import api from '../api';
+import { chapterId } from '../chapters';
 
 export default {
   name: 'ComicDetail',
+  /** 初始化漫画详情。 */
   data() {
     return {
       detail: null,
@@ -74,64 +76,70 @@ export default {
     }
   },
   computed: {
+    /** 续读记录只在当前目录内匹配，记录失效时从首个可读章节开始。 */
+    resumeChapter() {
+      return this.chapters.find(chapter => this.isCurrentRead(chapter.id) && chapterId(chapter))
+        || this.chapters.find(chapter => chapterId(chapter));
+    },
+    /** 统一阅读记录编号格式。 */
     currentReadId() {
-      return this.detail && this.detail.readhistory ? String(this.detail.readhistory) : '';
+      return this.detail && this.detail.readhistory ? String(this.detail.readhistory).trim() : '';
     }
   },
+  /** 进入详情时加载目录。 */
   created() {
     this.fetchDetail();
   },
   methods: {
+    /** 收藏当前漫画并刷新详情。 */
     async addCollect() {
       if (!this.detail || !this.detail.id) return;
       try {
-        await axios.get(`http://192.168.3.110:8080/vuehman/addHmanCollect/${this.detail.id}`);
+        await api.favorite(this.detail.id, true);
         this.$toast && this.$toast.success('已收藏');
         this.fetchDetail();
       } catch (e) {
         this.$toast && this.$toast.fail('收藏失败');
       }
     },
+    /** 取消收藏并刷新详情。 */
     async removeCollect() {
       if (!this.detail || !this.detail.id) return;
       try {
-        await axios.get(`http://192.168.3.110:8080/vuehman/removeHmanCollect/${this.detail.id}`);
+        await api.favorite(this.detail.id, false);
         this.$toast && this.$toast.success('已取消收藏');
         this.fetchDetail();
       } catch (e) {
         this.$toast && this.$toast.fail('取消收藏失败');
       }
     },
+    /** 判断章节是否为上次阅读位置。 */
     isCurrentRead(chapterId) {
       return String(chapterId) === this.currentReadId;
     },
+    /** 开始阅读和目录按钮共用章节跳转逻辑。 */
     goRead(chapter) {
-      // 优先用chapter.id，若无则回退macpath
-      let id = chapter.id || '';
-      if (!id && chapter.macpath) {
-        const match = chapter.macpath.match(/(\d+)$/);
-        if (match) id = match[1];
-      }
-      if (id) {
-        this.$router.push({ name: 'ComicReader', params: { id } });
-      }
+      const id = chapterId(chapter);
+      if (id) this.$router.push({ name: 'ComicReader', params: { id } });
     },
+    /** 清理章节名称中的转义文本。 */
     cleanText(str) {
       if (!str) return '';
       return str.replace(/&[a-zA-Z]+;/g, '').replace(/…+/g, '');
     },
+    /** 读取漫画详情并按集数整理目录。 */
     async fetchDetail() {
       const id = this.$route.params.id;
       try {
-        const res = await axios.get(`http://192.168.3.110:8080/vuehman/getHmanDetail/${id}`);
-        if (res.data && res.data.hmanDetail) {
-          res.data.hmanDetail.hmanupdate = this.cleanText(res.data.hmanDetail.hmanupdate);
+        const data = await api.detail(id);
+        if (data && data.hmanDetail) {
+          data.hmanDetail.hmanupdate = this.cleanText(data.hmanDetail.hmanupdate);
           // 判断完结状态
-          this.isFinished = !!res.data.hmanDetail.hmanover;
+          this.isFinished = !!data.hmanDetail.hmanover;
         }
-        this.detail = res.data.hmanDetail;
+        this.detail = data.hmanDetail;
         // 按 level 升序排序
-        this.chapters = (res.data.list || [])
+        this.chapters = (data.list || [])
           .map(chap => ({
             ...chap,
             strb: this.cleanText(chap.strb),
@@ -142,10 +150,11 @@ export default {
         this.$toast && this.$toast.fail('加载失败');
       }
     },
+    /** 标记当前漫画为已完结。 */
     async setFinished() {
       if (!this.detail || !this.detail.id) return;
       try {
-        await axios.get(`http://192.168.3.110:8080/vuehman/updateHmanoverById/${this.detail.id}`);
+        await api.finish(this.detail.id);
         this.isFinished = true;
         this.$toast && this.$toast.success('已设为完结');
       } catch (e) {
